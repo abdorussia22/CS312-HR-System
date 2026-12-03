@@ -9,4 +9,4 @@ Windows Forms (C#, .NET 10) + SQL Server LocalDB + ADO.NET.
 
 ## Features
 Employees CRUD, search and filter, leave requests with transaction (commit/rollback),
-statistics charts drawn with GDI+ from database data.
+statistics charts drawn with GDI+ from database data.	
