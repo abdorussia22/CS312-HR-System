@@ -26,5 +26,9 @@
         {
             Application.Exit();
         }
+        private void btnLeaves_Click(object sender, EventArgs e)
+        {
+            new LeavesForm().ShowDialog();
+        }
     }
 }

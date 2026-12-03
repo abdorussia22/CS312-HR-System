@@ -1,16 +1,20 @@
 ﻿using System.Drawing.Drawing2D;
+using Microsoft.Data.SqlClient;
 using HRSystem.Data;
 
 namespace HRSystem.Forms
 {
     public partial class ChartsForm : Form
     {
-        // ألوان نستخدمها في الرسم
         private readonly Color[] palette =
         {
             Color.SteelBlue, Color.SeaGreen, Color.Orange,
             Color.IndianRed, Color.MediumPurple, Color.Goldenrod
         };
+
+        // البيانات اللي بتتقرا من القاعدة (بيتم رسمها في Paint)
+        private readonly List<(string Name, int Count)> countData = new();
+        private readonly List<(string Name, decimal Total)> salaryData = new();
 
         public ChartsForm()
         {
@@ -19,13 +23,53 @@ namespace HRSystem.Forms
 
         private void ChartsForm_Load(object sender, EventArgs e)
         {
-            DataStore.Load();
+            LoadChartData();
         }
 
-        // زرار Refresh: يقرا البيانات ويعيد الرسم
         private void btnRefresh_Click(object sender, EventArgs e)
         {
-            DataStore.Load();
+            LoadChartData();
+        }
+
+        // ===== قراءة البيانات من SQL Server (ExecuteReader + GROUP BY) =====
+        private void LoadChartData()
+        {
+            countData.Clear();
+            salaryData.Clear();
+
+            const string sql = @"
+                SELECT d.Name, COUNT(e.EmployeeId) AS EmpCount, ISNULL(SUM(e.Salary), 0) AS TotalSalary
+                FROM Departments d
+                LEFT JOIN Employees e ON e.DepartmentId = d.DepartmentId
+                GROUP BY d.Name
+                ORDER BY d.Name";
+            try
+            {
+                using (var conn = Db.GetConnection())
+                using (var cmd = new SqlCommand(sql, conn))
+                {
+                    conn.Open();
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            string name = reader.GetString(0);
+                            int count = reader.GetInt32(1);
+                            decimal total = reader.GetDecimal(2);
+
+                            countData.Add((name, count));
+                            if (total > 0)
+                                salaryData.Add((name, total));
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                MessageBox.Show("Database error: " + ex.Message, "Error",
+                                MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+
             pnlBar.Invalidate();
             pnlPie.Invalidate();
         }
@@ -36,17 +80,12 @@ namespace HRSystem.Forms
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            var data = DataStore.Employees
-                .GroupBy(x => x.Department)
-                .Select(grp => new { Name = grp.Key, Count = grp.Count() })
-                .ToList();
-
             using var titleFont = new Font("Segoe UI", 12, FontStyle.Bold);
             using var textFont = new Font("Segoe UI", 9);
 
             g.DrawString("Employees per Department", titleFont, Brushes.Black, 10, 8);
 
-            if (data.Count == 0)
+            if (countData.Count == 0 || countData.All(d => d.Count == 0))
             {
                 g.DrawString("No data yet", textFont, Brushes.Gray, 10, 50);
                 return;
@@ -55,26 +94,23 @@ namespace HRSystem.Forms
             int w = pnlBar.Width, h = pnlBar.Height;
             int left = 30, right = 20, top = 50, bottom = 40;
             int chartH = h - top - bottom;
-            int slot = (w - left - right) / data.Count;
-            int barW = slot - 20;
-            int max = data.Max(d => d.Count);
+            int slot = (w - left - right) / countData.Count;
+            int barW = Math.Max(slot - 20, 10);
+            int max = countData.Max(d => d.Count);
 
-            // المحور الأفقي
             g.DrawLine(Pens.Black, left, h - bottom, w - right, h - bottom);
 
-            for (int i = 0; i < data.Count; i++)
+            for (int i = 0; i < countData.Count; i++)
             {
-                int barH = (int)(chartH * (double)data[i].Count / max);
+                int barH = (int)(chartH * (double)countData[i].Count / max);
                 int x = left + i * slot + 10;
                 int y = h - bottom - barH;
 
                 using var brush = new SolidBrush(palette[i % palette.Length]);
                 g.FillRectangle(brush, x, y, barW, barH);
 
-                // الرقم فوق العمود
-                g.DrawString(data[i].Count.ToString(), textFont, Brushes.Black, x + barW / 2 - 6, y - 18);
-                // اسم القسم تحت العمود
-                g.DrawString(data[i].Name, textFont, Brushes.Black, x, h - bottom + 5);
+                g.DrawString(countData[i].Count.ToString(), textFont, Brushes.Black, x + barW / 2 - 6, y - 18);
+                g.DrawString(countData[i].Name, textFont, Brushes.Black, x, h - bottom + 5);
             }
         }
 
@@ -84,17 +120,12 @@ namespace HRSystem.Forms
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            var data = DataStore.Employees
-                .GroupBy(x => x.Department)
-                .Select(grp => new { Name = grp.Key, Total = grp.Sum(x => x.Salary) })
-                .ToList();
-
             using var titleFont = new Font("Segoe UI", 12, FontStyle.Bold);
             using var textFont = new Font("Segoe UI", 9);
 
             g.DrawString("Salary Share per Department", titleFont, Brushes.Black, 10, 8);
 
-            decimal total = data.Sum(d => d.Total);
+            decimal total = salaryData.Sum(d => d.Total);
             if (total == 0)
             {
                 g.DrawString("No data yet", textFont, Brushes.Gray, 10, 50);
@@ -104,19 +135,18 @@ namespace HRSystem.Forms
             var rect = new Rectangle(20, 60, 260, 260);
             float start = -90;
 
-            for (int i = 0; i < data.Count; i++)
+            for (int i = 0; i < salaryData.Count; i++)
             {
-                float sweep = 360f * (float)(data[i].Total / total);
+                float sweep = 360f * (float)(salaryData[i].Total / total);
                 using var brush = new SolidBrush(palette[i % palette.Length]);
                 g.FillPie(brush, rect, start, sweep);
                 g.DrawPie(Pens.White, rect, start, sweep);
                 start += sweep;
 
-                // الليجند (مفتاح الألوان) على اليمين
                 int ly = 70 + i * 28;
                 g.FillRectangle(brush, 300, ly, 16, 16);
-                int percent = (int)Math.Round(data[i].Total / total * 100);
-                g.DrawString($"{data[i].Name} ({percent}%)", textFont, Brushes.Black, 322, ly);
+                int percent = (int)Math.Round(salaryData[i].Total / total * 100);
+                g.DrawString($"{salaryData[i].Name} ({percent}%)", textFont, Brushes.Black, 322, ly);
             }
         }
     }

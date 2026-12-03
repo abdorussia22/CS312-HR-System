@@ -113,6 +113,15 @@
 
         private void MainForm_Load(object sender, EventArgs e)
         {
+            try
+            {
+                int count = HRSystem.Data.Db.CountEmployees();
+                MessageBox.Show("Connected successfully. Employees in database: " + count);
+            }
+            catch (Microsoft.Data.SqlClient.SqlException ex)
+            {
+                MessageBox.Show("Database connection error:\n" + ex.Message);
+            }
         }
     }
 }

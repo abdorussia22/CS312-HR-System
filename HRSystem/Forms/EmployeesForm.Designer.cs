@@ -50,6 +50,8 @@
             txtSearch = new TextBox();
             dgvEmployees = new DataGridView();
             label9 = new Label();
+            cmbFilter = new ComboBox();
+            lblStats = new Label();
             ((System.ComponentModel.ISupportInitialize)dgvEmployees).BeginInit();
             SuspendLayout();
             // 
@@ -233,10 +235,10 @@
             dgvEmployees.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             dgvEmployees.BackgroundColor = Color.White;
             dgvEmployees.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
-            dgvEmployees.Location = new Point(8, 52);
+            dgvEmployees.Location = new Point(-2, 47);
             dgvEmployees.Name = "dgvEmployees";
             dgvEmployees.RowHeadersWidth = 51;
-            dgvEmployees.Size = new Size(208, 278);
+            dgvEmployees.Size = new Size(218, 324);
             dgvEmployees.TabIndex = 20;
             dgvEmployees.CellClick += dgvEmployees_CellClick;
             dgvEmployees.CellContentClick += dgvEmployees_CellContentClick;
@@ -251,12 +253,33 @@
             label9.TabIndex = 21;
             label9.Text = "Employee Management";
             // 
+            // cmbFilter
+            // 
+            cmbFilter.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbFilter.FormattingEnabled = true;
+            cmbFilter.Location = new Point(524, 69);
+            cmbFilter.Name = "cmbFilter";
+            cmbFilter.Size = new Size(151, 31);
+            cmbFilter.TabIndex = 22;
+            cmbFilter.SelectedIndexChanged += cmbFilter_SelectedIndexChanged;
+            // 
+            // lblStats
+            // 
+            lblStats.AutoSize = true;
+            lblStats.Location = new Point(12, 395);
+            lblStats.Name = "lblStats";
+            lblStats.Size = new Size(46, 23);
+            lblStats.TabIndex = 23;
+            lblStats.Text = "Stats";
+            // 
             // EmployeesForm
             // 
             AutoScaleDimensions = new SizeF(9F, 23F);
             AutoScaleMode = AutoScaleMode.Font;
             BackColor = Color.WhiteSmoke;
             ClientSize = new Size(992, 636);
+            Controls.Add(lblStats);
+            Controls.Add(cmbFilter);
             Controls.Add(label9);
             Controls.Add(dgvEmployees);
             Controls.Add(txtSearch);
@@ -313,5 +336,8 @@
         private TextBox txtSearch;
         private DataGridView dgvEmployees;
         private Label label9;
+        private ComboBox cmbFilter;
+        private Label lblStats;
+
     }
 }

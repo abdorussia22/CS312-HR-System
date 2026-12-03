@@ -1,23 +1,24 @@
-﻿using HRSystem.Data;
-using HRSystem.Models;
+﻿using System.Data;
+using Microsoft.Data.SqlClient;
+using HRSystem.Data;
 
 namespace HRSystem.Forms
 {
     public partial class EmployeesForm : Form
     {
-        private int selectedId = 0; // 0 يعني مفيش موظف متحدد
+        private int selectedId = 0;
+        private readonly DataTable employeesTable = new DataTable();
+        private readonly BindingSource bs = new BindingSource();
+        private bool loading = false;
 
         public EmployeesForm()
         {
             InitializeComponent();
         }
 
-        // يشتغل أول ما الفورم يفتح
         private void EmployeesForm_Load(object sender, EventArgs e)
         {
-            DataStore.Load();
-
-            cmbDepartment.Items.AddRange(new object[] { "HR", "IT", "Finance", "Sales", "Marketing" });
+            ArrangeLayout();
 
             dgvEmployees.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             dgvEmployees.MultiSelect = false;
@@ -25,25 +26,174 @@ namespace HRSystem.Forms
             dgvEmployees.AllowUserToAddRows = false;
             dgvEmployees.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
 
-            RefreshGrid();
+            LoadDepartments();
+            LoadEmployees();
+
+            // Data Binding: الجدول -> BindingSource -> DataGridView
+            bs.DataSource = employeesTable;
+            dgvEmployees.DataSource = bs;
+
+            if (dgvEmployees.Columns.Contains("DepartmentId"))
+                dgvEmployees.Columns["DepartmentId"]!.Visible = false;
+            if (dgvEmployees.Columns.Contains("EmployeeId"))
+            {
+                dgvEmployees.Columns["EmployeeId"]!.HeaderText = "ID";
+                dgvEmployees.Columns["EmployeeId"]!.FillWeight = 40;
+            }
+            if (dgvEmployees.Columns.Contains("FullName"))
+                dgvEmployees.Columns["FullName"]!.HeaderText = "Name";
         }
 
-        // يحدّث الجدول (ومعاه البحث/الفلتر)
-        private void RefreshGrid()
+        // ===== ترتيب شكل الفورم بالكود =====
+        private void ArrangeLayout()
         {
-            string q = txtSearch.Text.Trim().ToLower();
+            ClientSize = new Size(1000, 600);
+            MinimumSize = new Size(1016, 639);
 
-            var list = DataStore.Employees
-                .Where(emp => emp.FullName.ToLower().Contains(q)
-                           || emp.Department.ToLower().Contains(q)
-                           || emp.JobTitle.ToLower().Contains(q))
-                .ToList();
+            foreach (Label lbl in Controls.OfType<Label>())
+            {
+                switch (lbl.Text.Trim())
+                {
+                    case "Employee Management":
+                        lbl.AutoSize = true;
+                        lbl.Location = new Point(20, 12);
+                        break;
+                    case "Full Name:": lbl.Location = new Point(20, 94); break;
+                    case "Department:": lbl.Location = new Point(20, 144); break;
+                    case "Job Title:": lbl.Location = new Point(20, 194); break;
+                    case "Email:": lbl.Location = new Point(20, 244); break;
+                    case "Phone:": lbl.Location = new Point(20, 294); break;
+                    case "Salary:": lbl.Location = new Point(20, 344); break;
+                    case "Hire Date:": lbl.Location = new Point(20, 394); break;
+                    case "Search:": lbl.Location = new Point(360, 58); break;
+                }
+            }
 
-            dgvEmployees.DataSource = null;
-            dgvEmployees.DataSource = list;
+            txtName.SetBounds(120, 90, 220, 30);
+            cmbDepartment.SetBounds(120, 140, 220, 30);
+            txtJobTitle.SetBounds(120, 190, 220, 30);
+            txtEmail.SetBounds(120, 240, 220, 30);
+            txtPhone.SetBounds(120, 290, 220, 30);
+            txtSalary.SetBounds(120, 340, 220, 30);
+            dtpHireDate.SetBounds(120, 390, 220, 30);
+
+            btnAdd.SetBounds(20, 450, 150, 36);
+            btnUpdate.SetBounds(190, 450, 150, 36);
+            btnClear.SetBounds(20, 500, 150, 36);
+            btnDelete.SetBounds(190, 500, 150, 36);
+
+            txtSearch.SetBounds(430, 54, 200, 30);
+            cmbFilter.SetBounds(650, 54, 160, 30);
+
+            dgvEmployees.SetBounds(360, 100, 620, 436);
+            dgvEmployees.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
+
+            lblStats.AutoSize = true;
+            lblStats.Location = new Point(360, 550);
+            lblStats.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
         }
 
-        // يتأكد إن البيانات صح (Validation)
+        // ===== قراءة الأقسام بـ SqlDataReader (ExecuteReader) =====
+        private void LoadDepartments()
+        {
+            try
+            {
+                var dt = new DataTable();
+                using (var conn = Db.GetConnection())
+                using (var cmd = new SqlCommand("SELECT DepartmentId, Name FROM Departments ORDER BY Name", conn))
+                {
+                    conn.Open();
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        dt.Load(reader);
+                    }
+                }
+
+                // نسخة للفلتر فيها اختيار "All"
+                var dtFilter = dt.Copy();
+                var allRow = dtFilter.NewRow();
+                allRow["DepartmentId"] = 0;
+                allRow["Name"] = "All";
+                dtFilter.Rows.InsertAt(allRow, 0);
+
+                loading = true;
+                cmbDepartment.DataSource = dt;
+                cmbDepartment.DisplayMember = "Name";
+                cmbDepartment.ValueMember = "DepartmentId";
+                cmbDepartment.SelectedIndex = -1;
+
+                cmbFilter.DataSource = dtFilter;
+                cmbFilter.DisplayMember = "Name";
+                cmbFilter.ValueMember = "DepartmentId";
+                cmbFilter.SelectedIndex = 0;
+                loading = false;
+            }
+            catch (SqlException ex)
+            {
+                loading = false;
+                ShowDbError(ex);
+            }
+        }
+
+        // ===== تحميل الموظفين بـ SqlDataAdapter.Fill (Disconnected) مع بحث وفلتر =====
+        private void LoadEmployees()
+        {
+            const string sql = @"
+                SELECT e.EmployeeId, e.FullName, d.Name AS Department, e.DepartmentId,
+                       e.JobTitle, e.Email, e.Phone, e.Salary, e.HireDate
+                FROM Employees e
+                JOIN Departments d ON e.DepartmentId = d.DepartmentId
+                WHERE (e.FullName LIKE @search OR e.JobTitle LIKE @search)
+                  AND (@dept = 0 OR e.DepartmentId = @dept)
+                ORDER BY e.EmployeeId";
+
+            try
+            {
+                int dept = cmbFilter.SelectedValue is int d ? d : 0;
+
+                using (var conn = Db.GetConnection())
+                using (var cmd = new SqlCommand(sql, conn))
+                {
+                    cmd.Parameters.Add("@search", SqlDbType.NVarChar, 100).Value = "%" + txtSearch.Text.Trim() + "%";
+                    cmd.Parameters.Add("@dept", SqlDbType.Int).Value = dept;
+
+                    var adapter = new SqlDataAdapter(cmd);
+                    employeesTable.Clear();
+                    adapter.Fill(employeesTable);
+                }
+
+                LoadStats();
+            }
+            catch (SqlException ex)
+            {
+                ShowDbError(ex);
+            }
+        }
+
+        // ===== إحصائيات بـ ExecuteScalar (مع التعامل مع NULL) =====
+        private void LoadStats()
+        {
+            using (var conn = Db.GetConnection())
+            {
+                conn.Open();
+
+                int count;
+                using (var cmd = new SqlCommand("SELECT COUNT(*) FROM Employees", conn))
+                    count = (int)cmd.ExecuteScalar()!;
+
+                decimal avg = 0;
+                using (var cmd = new SqlCommand("SELECT AVG(Salary) FROM Employees", conn))
+                {
+                    object? result = cmd.ExecuteScalar();
+                    if (result != null && result != DBNull.Value)
+                        avg = Convert.ToDecimal(result);
+                }
+
+                lblStats.Text = $"Total employees: {count}   |   Average salary: {avg:N2}";
+            }
+        }
+
+        // ===== Validation =====
         private bool ValidateInput(out decimal salary)
         {
             salary = 0;
@@ -53,12 +203,12 @@ namespace HRSystem.Forms
                 MessageBox.Show("Please enter the employee name.");
                 return false;
             }
-            if (cmbDepartment.SelectedItem == null)
+            if (cmbDepartment.SelectedValue == null)
             {
                 MessageBox.Show("Please select a department.");
                 return false;
             }
-            if (!txtEmail.Text.Contains("@") || !txtEmail.Text.Contains("."))
+            if (!txtEmail.Text.Contains('@') || !txtEmail.Text.Contains('.'))
             {
                 MessageBox.Show("Please enter a valid email.");
                 return false;
@@ -68,7 +218,43 @@ namespace HRSystem.Forms
                 MessageBox.Show("Salary must be a number greater than 0.");
                 return false;
             }
+            if (dtpHireDate.Value.Date > DateTime.Today)
+            {
+                MessageBox.Show("Hire date cannot be in the future.");
+                return false;
+            }
             return true;
+        }
+
+        // ===== Parameters مشتركة بين Insert و Update =====
+        private void AddEmployeeParameters(SqlCommand cmd, decimal salary)
+        {
+            cmd.Parameters.Add("@FullName", SqlDbType.NVarChar, 100).Value = txtName.Text.Trim();
+            cmd.Parameters.Add("@DepartmentId", SqlDbType.Int).Value = (int)cmbDepartment.SelectedValue!;
+            cmd.Parameters.Add("@JobTitle", SqlDbType.NVarChar, 80).Value =
+                string.IsNullOrWhiteSpace(txtJobTitle.Text) ? DBNull.Value : txtJobTitle.Text.Trim();
+            cmd.Parameters.Add("@Email", SqlDbType.NVarChar, 100).Value = txtEmail.Text.Trim();
+            cmd.Parameters.Add("@Phone", SqlDbType.NVarChar, 20).Value =
+                string.IsNullOrWhiteSpace(txtPhone.Text) ? DBNull.Value : txtPhone.Text.Trim();
+
+            var p = cmd.Parameters.Add("@Salary", SqlDbType.Decimal);
+            p.Precision = 10;
+            p.Scale = 2;
+            p.Value = salary;
+
+            cmd.Parameters.Add("@HireDate", SqlDbType.Date).Value = dtpHireDate.Value.Date;
+        }
+
+        // ===== رسائل أخطاء قاعدة البيانات =====
+        private void ShowDbError(SqlException ex)
+        {
+            string msg = ex.Number switch
+            {
+                2627 or 2601 => "This record already exists (duplicate value).",
+                547 => "Operation violates a database constraint (related data or invalid value).",
+                _ => "Database error: " + ex.Message
+            };
+            MessageBox.Show(msg, "Database Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
         private void ClearFields()
@@ -84,30 +270,50 @@ namespace HRSystem.Forms
             dgvEmployees.ClearSelection();
         }
 
-        // زرار Add
+        // ===== Create =====
         private void btnAdd_Click(object sender, EventArgs e)
         {
             if (!ValidateInput(out decimal salary)) return;
 
-            var emp = new Employee
+            const string sql = @"INSERT INTO Employees (FullName, DepartmentId, JobTitle, Email, Phone, Salary, HireDate)
+                                 VALUES (@FullName, @DepartmentId, @JobTitle, @Email, @Phone, @Salary, @HireDate)";
+            try
             {
-                Id = DataStore.NextId(),
-                FullName = txtName.Text.Trim(),
-                Department = cmbDepartment.SelectedItem!.ToString()!,
-                JobTitle = txtJobTitle.Text.Trim(),
-                Email = txtEmail.Text.Trim(),
-                Phone = txtPhone.Text.Trim(),
-                Salary = salary,
-                HireDate = dtpHireDate.Value.Date
-            };
+                using (var conn = Db.GetConnection())
+                using (var cmd = new SqlCommand(sql, conn))
+                {
+                    AddEmployeeParameters(cmd, salary);
+                    conn.Open();
+                    int rows = cmd.ExecuteNonQuery();
+                    MessageBox.Show(rows + " employee added.");
+                }
 
-            DataStore.Employees.Add(emp);
-            DataStore.Save();
-            RefreshGrid();
-            ClearFields();
+                CreateLeaveBalanceForNewEmployees();
+
+                LoadEmployees();
+                ClearFields();
+            }
+            catch (SqlException ex)
+            {
+                ShowDbError(ex);
+            }
         }
 
-        // زرار Update
+        // يضمن إن كل موظف جديد ليه رصيد إجازات (21 يوم)
+        private void CreateLeaveBalanceForNewEmployees()
+        {
+            const string sql = @"INSERT INTO LeaveBalances (EmployeeId, RemainingDays)
+                                 SELECT EmployeeId, 21 FROM Employees
+                                 WHERE EmployeeId NOT IN (SELECT EmployeeId FROM LeaveBalances)";
+            using (var conn = Db.GetConnection())
+            using (var cmd = new SqlCommand(sql, conn))
+            {
+                conn.Open();
+                cmd.ExecuteNonQuery();
+            }
+        }
+
+        // ===== Update =====
         private void btnUpdate_Click(object sender, EventArgs e)
         {
             if (selectedId == 0)
@@ -117,21 +323,32 @@ namespace HRSystem.Forms
             }
             if (!ValidateInput(out decimal salary)) return;
 
-            var emp = DataStore.Employees.First(x => x.Id == selectedId);
-            emp.FullName = txtName.Text.Trim();
-            emp.Department = cmbDepartment.SelectedItem!.ToString()!;
-            emp.JobTitle = txtJobTitle.Text.Trim();
-            emp.Email = txtEmail.Text.Trim();
-            emp.Phone = txtPhone.Text.Trim();
-            emp.Salary = salary;
-            emp.HireDate = dtpHireDate.Value.Date;
+            const string sql = @"UPDATE Employees
+                                 SET FullName=@FullName, DepartmentId=@DepartmentId, JobTitle=@JobTitle,
+                                     Email=@Email, Phone=@Phone, Salary=@Salary, HireDate=@HireDate
+                                 WHERE EmployeeId=@EmployeeId";
+            try
+            {
+                using (var conn = Db.GetConnection())
+                using (var cmd = new SqlCommand(sql, conn))
+                {
+                    AddEmployeeParameters(cmd, salary);
+                    cmd.Parameters.Add("@EmployeeId", SqlDbType.Int).Value = selectedId;
+                    conn.Open();
+                    int rows = cmd.ExecuteNonQuery();
+                    MessageBox.Show(rows > 0 ? "Employee updated." : "No record was updated.");
+                }
 
-            DataStore.Save();
-            RefreshGrid();
-            ClearFields();
+                LoadEmployees();
+                ClearFields();
+            }
+            catch (SqlException ex)
+            {
+                ShowDbError(ex);
+            }
         }
 
-        // زرار Delete
+        // ===== Delete =====
         private void btnDelete_Click(object sender, EventArgs e)
         {
             if (selectedId == 0)
@@ -140,47 +357,65 @@ namespace HRSystem.Forms
                 return;
             }
 
-            var result = MessageBox.Show("Are you sure you want to delete this employee?",
-                                         "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
-            if (result != DialogResult.Yes) return;
+            var confirm = MessageBox.Show("Are you sure you want to delete this employee?",
+                                          "Confirm", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+            if (confirm != DialogResult.Yes) return;
 
-            DataStore.Employees.RemoveAll(x => x.Id == selectedId);
-            DataStore.Save();
-            RefreshGrid();
-            ClearFields();
+            try
+            {
+                using (var conn = Db.GetConnection())
+                using (var cmd = new SqlCommand("DELETE FROM Employees WHERE EmployeeId=@id", conn))
+                {
+                    cmd.Parameters.Add("@id", SqlDbType.Int).Value = selectedId;
+                    conn.Open();
+                    int rows = cmd.ExecuteNonQuery();
+                    MessageBox.Show(rows > 0 ? "Employee deleted." : "No record was deleted.");
+                }
+
+                LoadEmployees();
+                ClearFields();
+            }
+            catch (SqlException ex)
+            {
+                ShowDbError(ex);
+            }
         }
 
-        // زرار Clear
         private void btnClear_Click(object sender, EventArgs e)
         {
             ClearFields();
         }
 
-        // البحث: كل ما تكتب حرف الجدول يتفلتر
+        // ===== Search / Filter =====
         private void txtSearch_TextChanged(object sender, EventArgs e)
         {
-            RefreshGrid();
+            LoadEmployees();
         }
 
-        // لما تضغط على صف في الجدول، البيانات تظهر في الحقول
+        private void cmbFilter_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (loading) return;
+            LoadEmployees();
+        }
+
+        // ===== اختيار موظف من الجدول لتحميل بياناته في الحقول =====
         private void dgvEmployees_CellClick(object sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0) return;
 
-            var emp = (Employee)dgvEmployees.Rows[e.RowIndex].DataBoundItem!;
-            selectedId = emp.Id;
-            txtName.Text = emp.FullName;
-            cmbDepartment.SelectedItem = emp.Department;
-            txtJobTitle.Text = emp.JobTitle;
-            txtEmail.Text = emp.Email;
-            txtPhone.Text = emp.Phone;
-            txtSalary.Text = emp.Salary.ToString();
-            dtpHireDate.Value = emp.HireDate;
+            var row = ((DataRowView)dgvEmployees.Rows[e.RowIndex].DataBoundItem!).Row;
+            selectedId = (int)row["EmployeeId"];
+            txtName.Text = row["FullName"].ToString();
+            cmbDepartment.SelectedValue = row["DepartmentId"];
+            txtJobTitle.Text = row["JobTitle"].ToString();
+            txtEmail.Text = row["Email"].ToString();
+            txtPhone.Text = row["Phone"].ToString();
+            txtSalary.Text = Convert.ToDecimal(row["Salary"]).ToString("0.##");
+            dtpHireDate.Value = Convert.ToDateTime(row["HireDate"]);
         }
 
         private void dgvEmployees_CellContentClick(object sender, DataGridViewCellEventArgs e)
         {
-
         }
     }
 }
