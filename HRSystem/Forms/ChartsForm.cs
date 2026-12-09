@@ -19,10 +19,12 @@ namespace HRSystem.Forms
         public ChartsForm()
         {
             InitializeComponent();
+            Theme.Apply(this);
         }
 
         private void ChartsForm_Load(object sender, EventArgs e)
         {
+            Theme.AddHeader(this, "Statistics", "Live charts drawn with GDI+ from database data");
             LoadChartData();
         }
 
@@ -99,6 +101,13 @@ namespace HRSystem.Forms
             int max = countData.Max(d => d.Count);
 
             g.DrawLine(Pens.Black, left, h - bottom, w - right, h - bottom);
+
+            using var gridPen = new Pen(Color.FromArgb(230, 233, 240));
+            for (int step = 1; step <= 4; step++)
+            {
+                int gy = h - bottom - chartH * step / 4;
+                g.DrawLine(gridPen, left, gy, w - right, gy);
+            }
 
             for (int i = 0; i < countData.Count; i++)
             {

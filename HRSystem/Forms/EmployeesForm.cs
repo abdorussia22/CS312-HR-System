@@ -14,6 +14,7 @@ namespace HRSystem.Forms
         public EmployeesForm()
         {
             InitializeComponent();
+            Theme.Apply(this);
         }
 
         private void EmployeesForm_Load(object sender, EventArgs e)
@@ -42,55 +43,117 @@ namespace HRSystem.Forms
             }
             if (dgvEmployees.Columns.Contains("FullName"))
                 dgvEmployees.Columns["FullName"]!.HeaderText = "Name";
+            FormatGridColumns();
         }
 
-        // ===== ترتيب شكل الفورم بالكود =====
+        // ===== ترتيب شكل الفورم بالكود ====
         private void ArrangeLayout()
         {
-            ClientSize = new Size(1000, 600);
-            MinimumSize = new Size(1016, 639);
+            Theme.AddHeader(this, "Employee Management", "Add, edit, delete, search and filter employee records");
+            ClientSize = new Size(1150, 680);
+            MinimumSize = new Size(1166, 719);
 
-            foreach (Label lbl in Controls.OfType<Label>())
+            // كارت أبيض للحقول
+            var card = new Panel
             {
-                switch (lbl.Text.Trim())
+                BackColor = Color.White,
+                Bounds = new Rectangle(20, 90, 360, 565),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left
+            };
+            Controls.Add(card);
+            card.Controls.Add(new Label
+            {
+                Text = "Employee Details",
+                Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+                ForeColor = Theme.Primary,
+                AutoSize = true,
+                Location = new Point(20, 14)
+            });
+
+            var labelY = new Dictionary<string, int>
+            {
+                ["Full Name:"] = 64,
+                ["Department:"] = 119,
+                ["Job Title:"] = 174,
+                ["Email:"] = 229,
+                ["Phone:"] = 284,
+                ["Salary:"] = 339,
+                ["Hire Date:"] = 394
+            };
+
+            foreach (Label lbl in Controls.OfType<Label>().ToList())
+            {
+                string t = lbl.Text.Trim();
+                if (t == "Employee Management") { lbl.Visible = false; continue; }
+
+                if (labelY.TryGetValue(t, out int ly))
                 {
-                    case "Employee Management":
-                        lbl.AutoSize = true;
-                        lbl.Location = new Point(20, 12);
-                        break;
-                    case "Full Name:": lbl.Location = new Point(20, 94); break;
-                    case "Department:": lbl.Location = new Point(20, 144); break;
-                    case "Job Title:": lbl.Location = new Point(20, 194); break;
-                    case "Email:": lbl.Location = new Point(20, 244); break;
-                    case "Phone:": lbl.Location = new Point(20, 294); break;
-                    case "Salary:": lbl.Location = new Point(20, 344); break;
-                    case "Hire Date:": lbl.Location = new Point(20, 394); break;
-                    case "Search:": lbl.Location = new Point(360, 58); break;
+                    card.Controls.Add(lbl);
+                    lbl.AutoSize = true;
+                    lbl.Location = new Point(20, ly);
+                }
+                else if (t == "Search:")
+                {
+                    lbl.AutoSize = true;
+                    lbl.Location = new Point(400, 104);
                 }
             }
 
-            txtName.SetBounds(120, 90, 220, 30);
-            cmbDepartment.SetBounds(120, 140, 220, 30);
-            txtJobTitle.SetBounds(120, 190, 220, 30);
-            txtEmail.SetBounds(120, 240, 220, 30);
-            txtPhone.SetBounds(120, 290, 220, 30);
-            txtSalary.SetBounds(120, 340, 220, 30);
-            dtpHireDate.SetBounds(120, 390, 220, 30);
+            void Put(Control c, int y)
+            {
+                card.Controls.Add(c);
+                c.SetBounds(130, y, 210, 30);
+            }
+            Put(txtName, 60);
+            Put(cmbDepartment, 115);
+            Put(txtJobTitle, 170);
+            Put(txtEmail, 225);
+            Put(txtPhone, 280);
+            Put(txtSalary, 335);
+            Put(dtpHireDate, 390);
 
-            btnAdd.SetBounds(20, 450, 150, 36);
-            btnUpdate.SetBounds(190, 450, 150, 36);
-            btnClear.SetBounds(20, 500, 150, 36);
-            btnDelete.SetBounds(190, 500, 150, 36);
+            void PutBtn(Button b, int x, int y)
+            {
+                card.Controls.Add(b);
+                b.SetBounds(x, y, 150, 42);
+            }
+            PutBtn(btnAdd, 20, 460);
+            PutBtn(btnUpdate, 190, 460);
+            PutBtn(btnClear, 20, 512);
+            PutBtn(btnDelete, 190, 512);
 
-            txtSearch.SetBounds(430, 54, 200, 30);
-            cmbFilter.SetBounds(650, 54, 160, 30);
+            // البحث والجدول
+            txtSearch.SetBounds(480, 100, 260, 30);
+            cmbFilter.SetBounds(760, 100, 200, 30);
 
-            dgvEmployees.SetBounds(360, 100, 620, 436);
+            dgvEmployees.SetBounds(400, 145, 730, 470);
             dgvEmployees.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
 
             lblStats.AutoSize = true;
-            lblStats.Location = new Point(360, 550);
+            lblStats.Location = new Point(400, 628);
             lblStats.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
+        }
+
+        // ===== تنسيق أعمدة الجدول =====
+        private void FormatGridColumns()
+        {
+            void Col(string name, string header, float weight, string? format = null)
+            {
+                if (!dgvEmployees.Columns.Contains(name)) return;
+                var c = dgvEmployees.Columns[name]!;
+                c.HeaderText = header;
+                c.FillWeight = weight;
+                if (format != null) c.DefaultCellStyle.Format = format;
+            }
+
+            Col("EmployeeId", "ID", 35);
+            Col("FullName", "Name", 120);
+            Col("Department", "Department", 90);
+            Col("JobTitle", "Job Title", 110);
+            Col("Email", "Email", 150);
+            Col("Phone", "Phone", 95);
+            Col("Salary", "Salary", 75, "N2");
+            Col("HireDate", "Hire Date", 85, "yyyy-MM-dd");
         }
 
         // ===== قراءة الأقسام بـ SqlDataReader (ExecuteReader) =====

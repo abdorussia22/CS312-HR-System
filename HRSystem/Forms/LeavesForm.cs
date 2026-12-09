@@ -23,6 +23,8 @@ namespace HRSystem.Forms
         public LeavesForm()
         {
             BuildUI();
+            Theme.Apply(this);
+            Theme.AddHeader(this, "Leave Management", "Submit, approve and track leave requests (transaction-based approval)");
         }
 
         private void AddLabel(string text, int x, int y)

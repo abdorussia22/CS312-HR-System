@@ -36,7 +36,6 @@
             // pnlBar
             // 
             pnlBar.BackColor = Color.White;
-            pnlBar.BorderStyle = BorderStyle.FixedSingle;
             pnlBar.Location = new Point(12, 44);
             pnlBar.Name = "pnlBar";
             pnlBar.Size = new Size(460, 400);
@@ -46,7 +45,6 @@
             // pnlPie
             // 
             pnlPie.BackColor = Color.White;
-            pnlPie.BorderStyle = BorderStyle.FixedSingle;
             pnlPie.Location = new Point(510, 44);
             pnlPie.Name = "pnlPie";
             pnlPie.Size = new Size(460, 400);
@@ -67,6 +65,7 @@
             // 
             AutoScaleDimensions = new SizeF(8F, 20F);
             AutoScaleMode = AutoScaleMode.Font;
+            BackColor = Color.White;
             ClientSize = new Size(982, 513);
             Controls.Add(btnRefresh);
             Controls.Add(pnlPie);
